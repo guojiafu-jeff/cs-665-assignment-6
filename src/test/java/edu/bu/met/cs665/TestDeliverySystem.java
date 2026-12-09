@@ -22,6 +22,8 @@ import edu.bu.met.cs665.delivery.RequestStatus;
 import edu.bu.met.cs665.participant.Driver;
 import edu.bu.met.cs665.participant.Shop;
 import edu.bu.met.cs665.participant.VehicleType;
+import java.util.ArrayList;
+import java.util.List;
 import org.junit.Test;
 
 /**
@@ -188,6 +190,41 @@ public class TestDeliverySystem {
         }
         assertEquals(RequestStatus.ASSIGNED, request.getStatus());
         assertSame(drivers[0], request.getAssignedDriver());
+    }
+
+    /**
+     * A subscriber only needs update(), so something that is not a driver can listen too.
+     */
+    @Test
+    public void testSubscriberNeedsOnlyUpdate() {
+        DeliveryDispatcher dispatcher = new DeliveryDispatcher();
+        Shop shop = new Shop("Corner Shop", dispatcher);
+        List<DeliveryRequest> auditLog = new ArrayList<>();
+        dispatcher.subscribe(event -> auditLog.add(event));
+
+        DeliveryRequest request = shop.receiveOrder("flowers", "5 Park Ave");
+
+        assertEquals(1, auditLog.size());
+        assertSame(request, auditLog.get(0));
+    }
+
+    /**
+     * A driver who goes off duty during a delivery is still off duty after completing it.
+     */
+    @Test
+    public void testOffDutyDriverStaysOffDutyAfterCompleting() {
+        DeliveryDispatcher dispatcher = new DeliveryDispatcher();
+        Shop shop = new Shop("Corner Shop", dispatcher);
+        Driver[] drivers = fiveDrivers(dispatcher);
+        DeliveryRequest request = shop.receiveOrder("pizza", "3 Oak St");
+        drivers[0].accept(request);
+        drivers[0].setAvailable(false);
+
+        drivers[0].complete(request);
+
+        assertFalse(drivers[0].isAvailable());
+        shop.receiveOrder("flowers", "5 Park Ave");
+        assertEquals(1, drivers[0].getReceivedRequests().size());
     }
 
 }

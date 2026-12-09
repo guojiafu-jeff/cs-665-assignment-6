@@ -8,7 +8,6 @@
 
 package edu.bu.met.cs665.delivery;
 
-import edu.bu.met.cs665.notification.Subscriber;
 import java.util.concurrent.atomic.AtomicInteger;   // Every request needs a unique id
 
 /**
@@ -26,7 +25,7 @@ public class DeliveryRequest {
     private final String product;
     private final String destination;
     private RequestStatus status;
-    private Subscriber<DeliveryRequest> assignedDriver;
+    private Courier assignedDriver;
 
     /**
      * Create an OPEN request with the next free id. Called by Shop.receiveOrder().
@@ -94,26 +93,69 @@ public class DeliveryRequest {
      *
      * @return the assigned driver, or null while the request is OPEN
      */
-    public Subscriber<DeliveryRequest> getAssignedDriver() {
+    public Courier getAssignedDriver() {
         return assignedDriver;
     }
 
     /**
-     * Change the state. Only DeliveryDispatcher calls it, so it is package-private.
+     * Tell whether nobody has accepted this request yet.
      *
-     * @param status the new state
+     * @return true while the request is OPEN
      */
-    void setStatus(RequestStatus status) {
-        this.status = status;
+    public boolean isOpen() {
+        return status == RequestStatus.OPEN;
     }
 
     /**
-     * Record who accepted the request. Only DeliveryDispatcher calls it.
+     * OPEN to ASSIGNED: give this request to a driver. First come, first served.
+     * Only DeliveryDispatcher calls it, so it is package-private.
      *
-     * @param driver the driver, or null when the request becomes OPEN again
+     * @param driver who accepts the request
+     * @return true if the request was OPEN and now belongs to the driver
      */
-    void setAssignedDriver(Subscriber<DeliveryRequest> driver) {
-        this.assignedDriver = driver;
+    boolean assignTo(Courier driver) {
+        if (!isOpen()) {
+            return false;
+        }
+        status = RequestStatus.ASSIGNED;
+        assignedDriver = driver;
+        return true;
+    }
+
+    /**
+     * ASSIGNED to OPEN: the assigned driver gives the request back.
+     *
+     * @param driver who gives up
+     * @throws IllegalStateException if the request is not assigned to this driver
+     */
+    void reopenBy(Courier driver) {
+        requireAssignedTo(driver);
+        status = RequestStatus.OPEN;
+        assignedDriver = null;
+    }
+
+    /**
+     * ASSIGNED to COMPLETED: the assigned driver delivered the product. Final state.
+     *
+     * @param driver who delivered
+     * @throws IllegalStateException if the request is not assigned to this driver
+     */
+    void completeBy(Courier driver) {
+        requireAssignedTo(driver);
+        status = RequestStatus.COMPLETED;
+    }
+
+    /**
+     * Shared check for reopenBy() and completeBy().
+     * The request must be ASSIGNED to exactly this driver.
+     *
+     * @param driver the driver to check
+     */
+    private void requireAssignedTo(Courier driver) {
+        if ((status != RequestStatus.ASSIGNED) || (assignedDriver != driver)) {
+            throw new IllegalStateException(
+                    driver.getName() + " is not the assigned driver of " + this);
+        }
     }
 
     /**

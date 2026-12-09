@@ -8,6 +8,7 @@
 
 package edu.bu.met.cs665.participant;
 
+import edu.bu.met.cs665.delivery.Courier;
 import edu.bu.met.cs665.delivery.DeliveryDispatcher;
 import edu.bu.met.cs665.delivery.DeliveryRequest;
 import edu.bu.met.cs665.notification.Subscriber;
@@ -20,7 +21,7 @@ import java.util.List;
  * The driver keeps every request it was told about and reports accept / abandon / complete back to the dispatcher.
  * The driver is responsible for its own availability: busy after accepting, free again after completing or abandoning, and it can go off duty with setAvailable(false).
  */
-public class Driver implements Subscriber<DeliveryRequest> {
+public final class Driver implements Subscriber<DeliveryRequest>, Courier {
     private final String name;
     private final VehicleType vehicleType;
     private final DeliveryDispatcher dispatcher;    // All drivers point to the same dispatcher
@@ -28,8 +29,11 @@ public class Driver implements Subscriber<DeliveryRequest> {
     /** Every request pushed to this driver, in the order received. */
     private final List<DeliveryRequest> receivedRequests = new ArrayList<>();
 
-    /** True when the driver can take a new request. */
-    private boolean available;
+    /** True while the driver is on duty. Changed only by setAvailable(). */
+    private boolean onDuty;
+
+    /** True from accepting a request until completing or abandoning it. */
+    private boolean busy;
 
     /**
      * Create an available driver and subscribe it to the dispatcher right away.
@@ -46,28 +50,31 @@ public class Driver implements Subscriber<DeliveryRequest> {
         this.name = name;
         this.vehicleType = vehicleType;
         this.dispatcher = dispatcher;
-        this.available = true;
+        this.onDuty = true;
+        this.busy = false;
         dispatcher.subscribe(this);
     }
 
     /**
      * Called by the dispatcher for every broadcast request.
+     * The driver keeps the request only while available; otherwise it is ignored.
      *
      * @param request the request that was broadcast
      */
     @Override
     public void update(DeliveryRequest request) {
-        receivedRequests.add(request);
+        if (isAvailable()) {
+            receivedRequests.add(request);
+        }
     }
 
     /**
-     * Whether the dispatcher should push requests to this driver right now.
+     * Whether this driver takes new requests right now. Checked by update().
      *
      * @return true if on duty and not busy with a request
      */
-    @Override
     public boolean isAvailable() {
-        return available;
+        return onDuty && !busy;
     }
 
     /**
@@ -90,12 +97,13 @@ public class Driver implements Subscriber<DeliveryRequest> {
     }
 
     /**
-     * On/off duty switch. Off-duty drivers stay subscribed but are skipped by broadcasts.
+     * On/off duty switch. Off-duty drivers stay subscribed but ignore broadcasts.
+     * It does not touch the busy flag, so it is safe to call during a delivery.
      *
      * @param available true to go on duty, false to go off duty
      */
     public void setAvailable(boolean available) {
-        this.available = available;
+        this.onDuty = available;
     }
 
     /**
@@ -116,7 +124,7 @@ public class Driver implements Subscriber<DeliveryRequest> {
     public boolean accept(DeliveryRequest request) {
         boolean accepted = dispatcher.accept(this, request);
         if (accepted) {
-            available = false;
+            busy = true;
         }
         return accepted;
     }
@@ -129,7 +137,7 @@ public class Driver implements Subscriber<DeliveryRequest> {
      */
     public void abandon(DeliveryRequest request) {
         dispatcher.abandon(this, request);
-        available = true;
+        busy = false;
     }
 
     /**
@@ -140,7 +148,7 @@ public class Driver implements Subscriber<DeliveryRequest> {
      */
     public void complete(DeliveryRequest request) {
         dispatcher.complete(this, request);
-        available = true;
+        busy = false;
     }
 
 }

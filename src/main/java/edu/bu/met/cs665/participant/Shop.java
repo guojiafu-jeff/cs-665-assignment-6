@@ -15,7 +15,7 @@ import edu.bu.met.cs665.delivery.DeliveryRequest;
  * A shop does not know any driver.
  * When a customer orders something, the shop creates a DeliveryRequest and hands it to the dispatcher, which broadcasts it to the drivers.
  */
-public class Shop {
+public final class Shop {
     private final String name;
     private final DeliveryDispatcher dispatcher;
 

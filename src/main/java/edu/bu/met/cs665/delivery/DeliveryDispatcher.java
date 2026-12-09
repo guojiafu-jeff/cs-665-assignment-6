@@ -63,9 +63,7 @@ public class DeliveryDispatcher implements Publisher<DeliveryRequest> {
     @Override
     public void notifySubscribers(DeliveryRequest request) {
         for (Subscriber<DeliveryRequest> subscriber : new ArrayList<>(subscribers)) {       // The program will crash if we use the original list rather than a copy of it.
-            if (subscriber.isAvailable()) {
-                subscriber.update(request);
-            }
+            subscriber.update(request);
         }
     }
 
@@ -92,7 +90,7 @@ public class DeliveryDispatcher implements Publisher<DeliveryRequest> {
     public List<DeliveryRequest> getOpenRequests() {
         List<DeliveryRequest> open = new ArrayList<>();
         for (DeliveryRequest request : requests) {
-            if (request.getStatus() == RequestStatus.OPEN) {
+            if (request.isOpen()) {
                 open.add(request);
             }
         }
@@ -108,14 +106,12 @@ public class DeliveryDispatcher implements Publisher<DeliveryRequest> {
      * @return true if the request was OPEN and is now assigned to the driver
      * @throws IllegalArgumentException if the request was never submitted here
      */
-    public boolean accept(Subscriber<DeliveryRequest> driver, DeliveryRequest request) {
+    public boolean accept(Courier driver, DeliveryRequest request) {
         requireKnown(driver, request);
-        if (request.getStatus() != RequestStatus.OPEN) {
+        if (!request.assignTo(driver)) {
             LOGGER.info(driver.getName() + " could not accept " + request);
             return false;
         }
-        request.setStatus(RequestStatus.ASSIGNED);
-        request.setAssignedDriver(driver);
         LOGGER.info(driver.getName() + " accepted " + request);
         return true;
     }
@@ -128,10 +124,9 @@ public class DeliveryDispatcher implements Publisher<DeliveryRequest> {
      * @param request which request
      * @throws IllegalStateException if the request is not assigned to this driver
      */
-    public void abandon(Subscriber<DeliveryRequest> driver, DeliveryRequest request) {
-        requireAssignedTo(driver, request);
-        request.setStatus(RequestStatus.OPEN);
-        request.setAssignedDriver(null);
+    public void abandon(Courier driver, DeliveryRequest request) {
+        requireKnown(driver, request);
+        request.reopenBy(driver);
         LOGGER.info(driver.getName() + " abandoned " + request + ". Broadcasting again");
         notifySubscribers(request);
     }
@@ -144,9 +139,9 @@ public class DeliveryDispatcher implements Publisher<DeliveryRequest> {
      * @param request which request
      * @throws IllegalStateException if the request is not assigned to this driver
      */
-    public void complete(Subscriber<DeliveryRequest> driver, DeliveryRequest request) {
-        requireAssignedTo(driver, request);
-        request.setStatus(RequestStatus.COMPLETED);
+    public void complete(Courier driver, DeliveryRequest request) {
+        requireKnown(driver, request);
+        request.completeBy(driver);
         LOGGER.info(driver.getName() + " completed " + request);
     }
 
@@ -157,26 +152,12 @@ public class DeliveryDispatcher implements Publisher<DeliveryRequest> {
      * @param driver the driver to check
      * @param request the request to check
      */
-    private void requireKnown(Subscriber<DeliveryRequest> driver, DeliveryRequest request) {
+    private void requireKnown(Courier driver, DeliveryRequest request) {
         if ((driver == null) || (request == null)) {
             throw new IllegalArgumentException("Driver and request must not be null.");
         }
         if (!requests.contains(request)) {
             throw new IllegalArgumentException("Unknown request: " + request);
-        }
-    }
-
-    /**
-     * Shared check for abandon() and complete().
-     * The request must be ASSIGNED to exactly this driver.
-     *
-     * @param driver the driver to check
-     * @param request the request to check
-     */
-    private void requireAssignedTo(Subscriber<DeliveryRequest> driver, DeliveryRequest request) {
-        requireKnown(driver, request);
-        if ((request.getStatus() != RequestStatus.ASSIGNED) || (request.getAssignedDriver() != driver)) {
-            throw new IllegalStateException(driver.getName() + " is not the assigned driver of " + request);
         }
     }
 

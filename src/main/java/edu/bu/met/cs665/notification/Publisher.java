@@ -31,7 +31,7 @@ public interface Publisher<T> {
     void unsubscribe(Subscriber<T> subscriber);
 
     /**
-     * Push one event to every subscriber that is currently available.
+     * Push one event to every subscriber. A subscriber may ignore it.
      *
      * @param event the event to deliver
      */
